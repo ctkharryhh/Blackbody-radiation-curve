@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>恆星光譜與黑體輻射互動學習</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Rajdhani:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0f172a; --panel-bg: #1e293b; --border: #334155;
+            --text-main: #f8fafc; --text-muted: #94a3b8;
+            --star-x: #38bdf8; --star-y: #fb923c;
+        }
+        body { margin: 0; padding: 0; background-color: var(--bg-dark); color: var(--text-main); font-family: 'Noto Sans TC', sans-serif; display: flex; height: 100vh; overflow: hidden; }
+        
+        /* 左側圖表區 */
+        .graph-container { flex: 1; padding: 30px; display: flex; flex-direction: column; position: relative; }
+        .canvas-wrapper { flex: 1; position: relative; background: #0b1120; border: 2px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 30px rgba(0,0,0,0.8); }
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        /* 恆星顏色與大小預覽面板 */
+        .star-color-box {
+            position: absolute;
+            top: 25px;
+            right: 30px;
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 15px 25px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            backdrop-filter: blur(8px);
+            z-index: 20;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.6);
+            transition: opacity 0.3s;
+        }
+        .star-color-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-muted);
+            letter-spacing: 1px;
+            text-align: center;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 8px;
+            margin: 0;
+        }
+        .star-color-content { display: flex; gap: 35px; justify-content: center; }
+        .star-color-item { display: flex; flex-direction: column; align-items: center; gap: 12px; transition: opacity 0.3s, transform 0.3s; }
+        .star-color-label { font-family: 'Rajdhani', sans-serif; font-size: 18px; font-weight: 800; text-shadow: 0 0 8px rgba(255,255,255,0.3); }
+        .star-wrapper { width: 75px; height: 75px; display: flex; justify-content: center; align-items: center; }
+        .star-sphere { border-radius: 50%; transition: width 0.15s ease-out, height 0.15s ease-out, background 0.1s, box-shadow 0.1s; }
+
+        /* 可見光譜漸層條 */
+        .spectrum-track { position: absolute; bottom: 42px; left: 60px; right: 20px; height: 8px; }
+        .visible-spectrum { 
+            width: 100%; height: 100%; 
+            background: linear-gradient(to right, 
+                rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.05) 14.7%, 
+                #8b00ff 14.7%, #0000ff 18%, #00ff00 24%, #ffff00 28%, #ff7f00 31%, #ff0000 34.2%, 
+                rgba(255,255,255,0.05) 34.2%, rgba(255,255,255,0.05) 100% 
+            ); 
+            border-radius: 4px; pointer-events: none; 
+        }
+        .spectrum-label { position: absolute; top: 14px; left: 24.5%; transform: translateX(-50%); font-size: 13px; font-weight: 700; color: #cbd5e1; letter-spacing: 1px; white-space: nowrap; pointer-events: none; }
+
+        /* 右側控制區 */
+        .control-panel { width: 420px; background: var(--panel-bg); border-left: 1px solid var(--border); padding: 30px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; box-shadow: -5px 0 25px rgba(0,0,0,0.5); z-index: 10; }
+        
+        /* 頂部標題與語言切換 */
+        .header-top { display: flex; justify-content: space-between; align-items: flex-start; }
+        h1 { margin: 0; font-size: 22px; color: #fff; line-height: 1.4; }
+        h1 span { color: var(--star-x); font-family: 'Rajdhani', sans-serif; font-size: 26px; font-weight: 800; }
+        .lang-btn { background: rgba(255,255,255,0.05); color: var(--text-muted); border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 700; transition: all 0.2s; height: fit-content; }
+        .lang-btn:hover { color: #fff; border-color: #94a3b8; background: rgba(255,255,255,0.1); }
+
+        .card { background: rgba(0,0,0,0.2); border: 1px solid var(--border); padding: 20px; border-radius: 12px; transition: border-color 0.3s; }
+        .card-title { font-size: 16px; font-weight: 700; margin-bottom: 15px; display: flex; align-items: center; justify-content: space-between; }
+        .title-left { display: flex; align-items: center; gap: 8px; }
+        .dot-x { width: 12px; height: 12px; background: var(--star-x); border-radius: 50%; display: inline-block; box-shadow: 0 0 10px var(--star-x); }
+        .dot-y { width: 12px; height: 12px; background: var(--star-y); border-radius: 50%; display: inline-block; box-shadow: 0 0 10px var(--star-y); }
+
+        /* 顯示/隱藏 開關樣式 */
+        .switch { position: relative; display: inline-block; width: 40px; height: 22px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider-toggle { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #334155; transition: .3s; border-radius: 22px; }
+        .slider-toggle:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: #94a3b8; transition: .3s; border-radius: 50%; }
+        input:checked + .slider-toggle { background-color: var(--active-color); box-shadow: 0 0 8px var(--active-color); }
+        input:checked + .slider-toggle:before { transform: translateX(18px); background-color: white; }
+
+        /* 滑桿容器 */
+        .slider-container { transition: opacity 0.3s; }
+        .slider-group { margin-bottom: 15px; }
+        .slider-group:last-child { margin-bottom: 0; }
+        .slider-header { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px; color: var(--text-muted); }
+        .val-display { font-family: 'Rajdhani', sans-serif; font-size: 16px; font-weight: 700; color: #fff; }
+        input[type=range] { width: 100%; cursor: pointer; accent-color: var(--star-x); }
+        .slider-y input[type=range] { accent-color: var(--star-y); }
+
+        /* 教學按鈕 */
+        .scenario-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+        button.scenario { background: #334155; color: #fff; border: 1px solid #475569; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 700; transition: all 0.2s; text-align: left; }
+        button.scenario:hover { background: #475569; border-color: #94a3b8; }
+        button.scenario.active { background: rgba(56, 189, 248, 0.15); border-color: var(--star-x); color: var(--star-x); box-shadow: 0 0 15px rgba(56, 189, 248, 0.2); }
+
+        /* 解說框 */
+        .explanation { background: rgba(16, 185, 129, 0.1); border-left: 4px solid #10b981; padding: 15px; border-radius: 0 8px 8px 0; font-size: 14px; line-height: 1.6; color: #e2e8f0; }
+        .formula { font-family: 'Times New Roman', serif; font-size: 16px; font-style: italic; color: #fbbf24; margin-top: 5px; display: block; }
+        
+        /* 專屬高亮標籤樣式 (紅色 - 警告/否定) */
+        .highlight-strong {
+            color: #ff4d4f;
+            background: rgba(255, 77, 79, 0.15);
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 77, 79, 0.3);
+            font-weight: 900;
+            letter-spacing: 1px;
+            display: inline-block;
+            margin: 0 2px;
+        }
+
+        /* 專屬高亮標籤樣式 (黃色 - 重點因果關係) */
+        .highlight-yellow {
+            color: #fbbf24;
+            background: rgba(251, 191, 36, 0.15);
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid rgba(251, 191, 36, 0.3);
+            font-weight: 900;
+            letter-spacing: 1px;
+            display: inline-block;
+            margin: 0 2px;
+        }
+
+        .axis-label { position: absolute; font-size: 14px; font-weight: 700; color: var(--text-muted); letter-spacing: 1px; }
+        .y-label { top: 50%; left: 15px; transform: translateY(-50%) rotate(-90deg); }
+        .x-label { bottom: 8px; left: 50%; transform: translateX(-50%); }
+    </style>
+</head>
+<body>
+
+    <div class="graph-container">
+        <div class="canvas-wrapper">
+            <canvas id="spectrumCanvas"></canvas>
+            
+            <div class="star-color-box" id="color-box">
+                <div class="star-color-title" id="color-box-title">恆星視覺顏色與大小</div>
+                <div class="star-color-content">
+                    <div class="star-color-item" id="color-item-x">
+                        <span class="star-color-label" style="color: var(--star-x);">Star X</span>
+                        <div class="star-wrapper"><div class="star-sphere" id="sphere-x"></div></div>
+                    </div>
+                    <div class="star-color-item" id="color-item-y">
+                        <span class="star-color-label" style="color: var(--star-y);">Star Y</span>
+                        <div class="star-wrapper"><div class="star-sphere" id="sphere-y"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="spectrum-track">
+                <div class="visible-spectrum"></div>
+                <span class="spectrum-label" id="spectrum-label">可見光 (Visible)</span>
+            </div>
+
+            <div class="axis-label y-label" id="y-label">輻射強度 (Intensity) ⟶</div>
+            <div class="axis-label x-label" id="x-label">波長 (Wavelength λ) ⟶</div>
+        </div>
+    </div>
+
+    <div class="control-panel">
+        <div class="header-top">
+            <h1 id="title-container"><span>Blackbody Spectra</span><br>恆星光譜與黑體輻射</h1>
+            <button class="lang-btn" id="lang-toggle">🌐 English</button>
+        </div>
+
+        <!-- ✨ 解說面板移到最上方 -->
+        <div class="explanation" id="exp-text"></div>
+
+        <div class="card" id="card-x">
+            <div class="card-title">
+                <div class="title-left" id="card-x-title"><span class="dot-x"></span> 恆星 X (Star X)</div>
+                <label class="switch">
+                    <input type="checkbox" id="toggle-x" checked>
+                    <span class="slider-toggle" style="--active-color: var(--star-x);"></span>
+                </label>
+            </div>
+            <div class="slider-container" id="container-x">
+                <div class="slider-group">
+                    <div class="slider-header"><span id="label-tx">表面溫度 (T)</span> <span class="val-display" id="val-tx">5000 K</span></div>
+                    <input type="range" id="slider-tx" min="3000" max="10000" step="100" value="5000">
+                </div>
+                <div class="slider-group">
+                    <div class="slider-header"><span id="label-rx">恆星半徑 (R)</span> <span class="val-display" id="val-rx">2.0 R<sub>☉</sub></span></div>
+                    <input type="range" id="slider-rx" min="0.5" max="3.0" step="0.1" value="2.0">
+                </div>
+            </div>
+        </div>
+
+        <div class="card slider-y" id="card-y">
+            <div class="card-title">
+                <div class="title-left" id="card-y-title"><span class="dot-y"></span> 恆星 Y (Star Y)</div>
+                <label class="switch">
+                    <input type="checkbox" id="toggle-y" checked>
+                    <span class="slider-toggle" style="--active-color: var(--star-y);"></span>
+                </label>
+            </div>
+            <div class="slider-container" id="container-y">
+                <div class="slider-group">
+                    <div class="slider-header"><span id="label-ty">表面溫度 (T)</span> <span class="val-display" id="val-ty">5000 K</span></div>
+                    <input type="range" id="slider-ty" min="3000" max="10000" step="100" value="5000">
+                </div>
+                <div class="slider-group">
+                    <div class="slider-header"><span id="label-ry">恆星半徑 (R)</span> <span class="val-display" id="val-ty-r">1.0 R<sub>☉</sub></span></div>
+                    <input type="range" id="slider-ry" min="0.5" max="3.0" step="0.1" value="1.0">
+                </div>
+            </div>
+        </div>
+
+        <div class="scenario-btns">
+            <button class="scenario active" id="btn-q43">🎯 情境一：重現 DSE 考題 (同溫不同大小)</button>
+            <button class="scenario" id="btn-overlap">🔥 情境二：相同大小 (不同溫度)</button>
+        </div>
+    </div>
+
+<script>
+    // 雙語字典設定 (i18n Dictionary)
+    const dict = {
+        zh: {
+            titleMain: "恆星光譜與黑體輻射",
+            titleSub: "Blackbody Spectra",
+            starVisual: "恆星視覺顏色與大小",
+            visibleLight: "可見光 (Visible)",
+            yAxis: "輻射強度 (Intensity) ⟶",
+            xAxis: "波長 (Wavelength λ) ⟶",
+            starX: "恆星 X (Star X)",
+            starY: "恆星 Y (Star Y)",
+            temp: "表面溫度 (T)",
+            radius: "恆星半徑 (R)",
+            btnQ43: "🎯 情境一：重現 DSE 考題 (同溫不同大小)",
+            btnOverlap: "🔥 情境二：相同大小 (不同溫度)",
+            langBtn: "🌐 English",
+            expTip: "<b>提示：</b><br>請開啟至少一顆恆星的顯示開關來觀察光譜。",
+            expSingle: (star) => `<b>單星觀察模式 (${star})：</b><br>觀察峰值波長 (虛線)：只受<b>溫度 (T)</b> 影響。<br>觀察曲線下面積：受<b>溫度 (T)</b> 與 <b>半徑 (R)</b> 共同影響。`,
+            expDSE: (T, Rx, Ry) => `<b>分析 (DSE 考題情境)：</b><br>兩顆星的<span class="highlight-yellow">溫度相同</span> (${T}K)，因此<span class="highlight-yellow">峰值波長完全對齊</span>。<br><span class="formula">λ<sub>max</sub> &propto; 1 / T</span><br>因為 X 的<span class="highlight-yellow">半徑 (${Rx}) 大於</span> Y (${Ry})，根據斯特凡-波茲曼定律，X 釋放的<span class="highlight-yellow">總能量較大</span>，因此 X 的曲線完全包覆 Y。<br><span class="formula">L = 4πR²σT⁴</span>`,
+            expSameR: (R, hotter, cooler) => `<b>分析 (相同大小，不同溫度)：</b><br>因為兩顆星大小相同 (R=${R})，溫度較高的 ${hotter} 星，其曲線會完全位於 ${cooler} 星的上方，兩者<span class="highlight-strong">絕對不會交叉</span>。<br>同時，${hotter} 星的峰值波長會明顯偏向左側 (短波長)。<br><span class="formula">Area &propto; R²T⁴ (T 影響極大)</span>`,
+            expSameAll: "<b>分析：</b><br>兩顆星的溫度與大小完全相同，因此光譜曲線完全重合。",
+            expFree: "<b>自由探索模式：</b><br>觀察峰值波長 (虛線)：只受<b>溫度 (T)</b> 影響。<br>觀察曲線下面積：受<b>溫度 (T)</b> 與 <b>半徑 (R)</b> 共同影響。"
+        },
+        en: {
+            titleMain: "Interactive Stellar Physics",
+            titleSub: "Blackbody Spectra",
+            starVisual: "Visual Color & Size",
+            visibleLight: "Visible Light",
+            yAxis: "Radiation Intensity ⟶",
+            xAxis: "Wavelength (λ) ⟶",
+            starX: "Star X",
+            starY: "Star Y",
+            temp: "Surface Temp (T)",
+            radius: "Radius (R)",
+            btnQ43: "🎯 Scenario 1: DSE Question (Same T, Diff R)",
+            btnOverlap: "🔥 Scenario 2: Same Size (Diff T)",
+            langBtn: "🌐 中文",
+            expTip: "<b>Tip:</b><br>Please turn on at least one star's switch to observe the spectrum.",
+            expSingle: (star) => `<b>Single Star Mode (${star}):</b><br>Peak wavelength (dashed line): depends ONLY on <b>Temperature (T)</b>.<br>Area under curve: depends on both <b>Temperature (T)</b> and <b>Radius (R)</b>.`,
+            expDSE: (T, Rx, Ry) => `<b>Analysis (DSE Scenario):</b><br>Both stars have the <span class="highlight-yellow">same temperature</span> (${T}K), so their <span class="highlight-yellow">peak wavelengths align perfectly</span>.<br><span class="formula">λ<sub>max</sub> &propto; 1 / T</span><br>Since Star X has a <span class="highlight-yellow">larger radius</span> (${Rx}) than Y (${Ry}), according to the Stefan-Boltzmann Law, X emits <span class="highlight-yellow">more total energy</span>. Thus, its curve completely encloses Y's.<br><span class="formula">L = 4πR²σT⁴</span>`,
+            expSameR: (R, hotter, cooler) => `<b>Analysis (Same Size, Diff Temp):</b><br>Since both stars have the same size (R=${R}), the hotter star (${hotter}) will have its curve completely above the cooler star (${cooler}). They will <span class="highlight-strong">never intersect</span>.<br>Also, the hotter star's peak wavelength shifts visibly to the left (shorter wavelength).<br><span class="formula">Area &propto; R²T⁴ (T dominates)</span>`,
+            expSameAll: "<b>Analysis:</b><br>Both stars have identical temperature and size, so their spectral curves overlap completely.",
+            expFree: "<b>Free Exploration Mode:</b><br>Peak wavelength (dashed line): depends ONLY on <b>Temperature (T)</b>.<br>Area under curve: depends on both <b>Temperature (T)</b> and <b>Radius (R)</b>."
+        }
+    };
+
+    let currentLang = 'zh'; // 預設語言
+
+    const canvas = document.getElementById('spectrumCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const sTx = document.getElementById('slider-tx'); const sRx = document.getElementById('slider-rx');
+    const sTy = document.getElementById('slider-ty'); const sRy = document.getElementById('slider-ry');
+    
+    const vTx = document.getElementById('val-tx'); const vRx = document.getElementById('val-rx');
+    const vTy = document.getElementById('val-ty'); const vRy = document.getElementById('val-ty-r');
+    const expText = document.getElementById('exp-text');
+
+    const toggleX = document.getElementById('toggle-x');
+    const toggleY = document.getElementById('toggle-y');
+
+    const sphereX = document.getElementById('sphere-x');
+    const sphereY = document.getElementById('sphere-y');
+
+    const btnQ43 = document.getElementById('btn-q43');
+    const btnOverlap = document.getElementById('btn-overlap');
+    const btnLang = document.getElementById('lang-toggle');
+
+    const c2 = 1.438777e7; // nm * K
+    const lambdaMin = 100; // nm
+    const lambdaMax = 2000; // nm
+    let maxIntensityGlobal = 1; 
+
+    function updateLanguageUI() {
+        const t = dict[currentLang];
+        
+        document.getElementById('title-container').innerHTML = `<span>${t.titleSub}</span><br>${t.titleMain}`;
+        document.getElementById('color-box-title').innerText = t.starVisual;
+        document.getElementById('spectrum-label').innerText = t.visibleLight;
+        document.getElementById('y-label').innerText = t.yAxis;
+        document.getElementById('x-label').innerText = t.xAxis;
+        
+        document.getElementById('card-x-title').innerHTML = `<span class="dot-x"></span> ${t.starX}`;
+        document.getElementById('card-y-title').innerHTML = `<span class="dot-y"></span> ${t.starY}`;
+        
+        document.getElementById('label-tx').innerText = t.temp;
+        document.getElementById('label-rx').innerText = t.radius;
+        document.getElementById('label-ty').innerText = t.temp;
+        document.getElementById('label-ry').innerText = t.radius;
+        
+        document.getElementById('btn-q43').innerText = t.btnQ43;
+        document.getElementById('btn-overlap').innerText = t.btnOverlap;
+        btnLang.innerText = t.langBtn;
+        
+        drawGraph(); 
+    }
+
+    btnLang.addEventListener('click', () => {
+        currentLang = currentLang === 'zh' ? 'en' : 'zh';
+        updateLanguageUI();
+    });
+
+    function getEducationalStarColor(T) {
+        const stops = [
+            { t: 3000, c: [255, 60, 0] },     
+            { t: 4500, c: [255, 165, 0] },    
+            { t: 5500, c: [255, 235, 180] },  
+            { t: 7000, c: [180, 220, 255] },  
+            { t: 10000, c: [40, 110, 255] }   
+        ];
+        let T_clamp = Math.max(3000, Math.min(10000, T));
+        let i = 0;
+        while (i < stops.length - 1 && T_clamp > stops[i+1].t) i++;
+        if (i === stops.length - 1) return `rgb(${stops[i].c.join(',')})`;
+        const s1 = stops[i], s2 = stops[i+1];
+        const ratio = (T_clamp - s1.t) / (s2.t - s1.t);
+        const r = Math.round(s1.c[0] + (s2.c[0] - s1.c[0]) * ratio);
+        const g = Math.round(s1.c[1] + (s2.c[1] - s1.c[1]) * ratio);
+        const b = Math.round(s1.c[2] + (s2.c[2] - s1.c[2]) * ratio);
+        return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+        drawGraph();
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function planck(lambda, T, R) {
+        const val = (1 / Math.pow(lambda/1000, 5)) / (Math.exp(c2 / (lambda * T)) - 1);
+        return val * Math.pow(R, 2);
+    }
+
+    function calculateCurve(T, R) {
+        let points = [];
+        let maxI = 0;
+        let peakLambda = 0;
+        for (let l = lambdaMin; l <= lambdaMax; l += 2) {
+            let i = planck(l, T, R);
+            points.push({x: l, y: i});
+            if (i > maxI) { maxI = i; peakLambda = l; }
+        }
+        return { points, maxI, peakLambda };
+    }
+
+    function drawGraph() {
+        const Tx = parseFloat(sTx.value); const Rx = parseFloat(sRx.value);
+        const Ty = parseFloat(sTy.value); const Ry = parseFloat(sRy.value);
+
+        vTx.innerText = Tx + " K"; vRx.innerHTML = Rx.toFixed(1) + " R<sub>☉</sub>";
+        vTy.innerText = Ty + " K"; vRy.innerHTML = Ry.toFixed(1) + " R<sub>☉</sub>";
+
+        const isXVisible = toggleX.checked;
+        const isYVisible = toggleY.checked;
+
+        document.getElementById('container-x').style.opacity = isXVisible ? '1' : '0.3';
+        document.getElementById('container-x').style.pointerEvents = isXVisible ? 'auto' : 'none';
+        document.getElementById('container-y').style.opacity = isYVisible ? '1' : '0.3';
+        document.getElementById('container-y').style.pointerEvents = isYVisible ? 'auto' : 'none';
+
+        document.getElementById('color-item-x').style.display = isXVisible ? 'flex' : 'none';
+        document.getElementById('color-item-y').style.display = isYVisible ? 'flex' : 'none';
+        document.getElementById('color-box').style.display = (isXVisible || isYVisible) ? 'flex' : 'none';
+
+        const baseSize = 24; 
+        if (isXVisible) {
+            sphereX.style.width = `${Rx * baseSize}px`; sphereX.style.height = `${Rx * baseSize}px`;
+            const colorX = getEducationalStarColor(Tx);
+            sphereX.style.background = `radial-gradient(circle at 50% 50%, #ffffff 0%, ${colorX} 35%, ${colorX} 100%)`;
+            sphereX.style.boxShadow = `0 0 ${10 * Rx}px ${2 * Rx}px ${colorX}, 0 0 ${25 * Rx}px ${6 * Rx}px ${colorX}`;
+        }
+        if (isYVisible) {
+            sphereY.style.width = `${Ry * baseSize}px`; sphereY.style.height = `${Ry * baseSize}px`;
+            const colorY = getEducationalStarColor(Ty);
+            sphereY.style.background = `radial-gradient(circle at 50% 50%, #ffffff 0%, ${colorY} 35%, ${colorY} 100%)`;
+            sphereY.style.boxShadow = `0 0 ${10 * Ry}px ${2 * Ry}px ${colorY}, 0 0 ${25 * Ry}px ${6 * Ry}px ${colorY}`;
+        }
+
+        let curveX = null, curveY = null;
+        let maxI_X = 0, maxI_Y = 0;
+
+        if (isXVisible) { curveX = calculateCurve(Tx, Rx); maxI_X = curveX.maxI; }
+        if (isYVisible) { curveY = calculateCurve(Ty, Ry); maxI_Y = curveY.maxI; }
+
+        maxIntensityGlobal = Math.max(maxI_X, maxI_Y) * 1.1;
+        if (maxIntensityGlobal === 0) maxIntensityGlobal = 1; 
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        const paddingBottom = 50, paddingTop = 30, paddingLeft = 60, paddingRight = 20;
+        const drawHeight = canvas.height - paddingBottom - paddingTop;
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for(let i=1; i<=5; i++) {
+            let y = canvas.height - paddingBottom - (i/5) * drawHeight;
+            ctx.moveTo(paddingLeft, y); ctx.lineTo(canvas.width - paddingRight, y);
+        }
+        ctx.stroke();
+
+        if (isXVisible && isYVisible) {
+            if (maxI_Y > maxI_X) {
+                drawCurve(curveX, '#38bdf8', 'X', Tx); drawCurve(curveY, '#fb923c', 'Y', Ty);
+            } else {
+                drawCurve(curveY, '#fb923c', 'Y', Ty); drawCurve(curveX, '#38bdf8', 'X', Tx);
+            }
+        } else if (isXVisible) {
+            drawCurve(curveX, '#38bdf8', 'X', Tx);
+        } else if (isYVisible) {
+            drawCurve(curveY, '#fb923c', 'Y', Ty);
+        }
+
+        updateExplanation(Tx, Rx, Ty, Ry, isXVisible, isYVisible);
+    }
+
+    function drawCurve(curveData, color, label, T) {
+        const paddingBottom = 50, paddingTop = 30, paddingLeft = 60, paddingRight = 20;
+        const drawWidth = canvas.width - paddingLeft - paddingRight;
+        const drawHeight = canvas.height - paddingBottom - paddingTop;
+
+        let peakX_px = 0, peakY_px = 0;
+
+        ctx.beginPath();
+        ctx.moveTo(paddingLeft, canvas.height - paddingBottom);
+
+        curveData.points.forEach(p => {
+            let px = paddingLeft + ((p.x - lambdaMin) / (lambdaMax - lambdaMin)) * drawWidth;
+            let py = canvas.height - paddingBottom - (p.y / maxIntensityGlobal) * drawHeight;
+            ctx.lineTo(px, py);
+            if (p.x === curveData.peakLambda) { peakX_px = px; peakY_px = py; }
+        });
+
+        ctx.lineTo(paddingLeft + drawWidth, canvas.height - paddingBottom);
+        let fillGradient = ctx.createLinearGradient(0, peakY_px, 0, canvas.height - paddingBottom);
+        fillGradient.addColorStop(0, color + '66'); 
+        fillGradient.addColorStop(1, color + '05'); 
+        ctx.fillStyle = fillGradient;
+        ctx.fill();
+
+        ctx.beginPath();
+        curveData.points.forEach((p, index) => {
+            let px = paddingLeft + ((p.x - lambdaMin) / (lambdaMax - lambdaMin)) * drawWidth;
+            let py = canvas.height - paddingBottom - (p.y / maxIntensityGlobal) * drawHeight;
+            if (index === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        
+        ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.lineJoin = "round"; ctx.lineCap = "round";
+        ctx.shadowBlur = 20; ctx.shadowColor = color; ctx.stroke();
+
+        ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.shadowBlur = 5; ctx.stroke();
+        ctx.shadowBlur = 0; 
+
+        ctx.beginPath();
+        ctx.setLineDash([6, 6]); ctx.moveTo(peakX_px, peakY_px); ctx.lineTo(peakX_px, canvas.height - paddingBottom);
+        ctx.strokeStyle = color + 'AA'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); 
+
+        const mainText = `${label} `;
+        const subText = `(T = ${T} K, λmax = ${Math.round(curveData.peakLambda)} nm)`;
+
+        ctx.font = "bold 20px 'Rajdhani', sans-serif";
+        const mainWidth = ctx.measureText(mainText).width;
+        ctx.font = "bold 15px 'Rajdhani', sans-serif";
+        const subWidth = ctx.measureText(subText).width;
+        const totalWidth = mainWidth + subWidth;
+
+        const padX = 12;
+        const padY = 8;
+        const boxW = totalWidth + padX * 2;
+        const boxH = 34;
+        let boxX = peakX_px + 12;
+        let boxY = peakY_px - boxH - 12;
+
+        if (boxX + boxW > canvas.width - 20) {
+            boxX = peakX_px - boxW - 12;
+        }
+        if (boxY < 20) {
+            boxY = peakY_px + 20;
+        }
+
+        ctx.beginPath();
+        if (ctx.roundRect) {
+            ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+        } else {
+            ctx.rect(boxX, boxY, boxW, boxH);
+        }
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fill();
+        
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = color;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = color;
+        ctx.stroke();
+        ctx.shadowBlur = 0; 
+
+        ctx.textAlign = "left"; 
+        ctx.textBaseline = "middle";
+        
+        ctx.fillStyle = color;
+        ctx.font = "bold 20px 'Rajdhani', sans-serif";
+        ctx.fillText(mainText, boxX + padX, boxY + boxH / 2 + 1);
+        
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = "bold 15px 'Rajdhani', sans-serif";
+        ctx.fillText(subText, boxX + padX + mainWidth, boxY + boxH / 2 + 1);
+    }
+
+    function updateExplanation(Tx, Rx, Ty, Ry, isXVisible, isYVisible) {
+        const t = dict[currentLang];
+        let html = "";
+        
+        if (!isXVisible && !isYVisible) {
+            html = t.expTip;
+        } else if (!isXVisible || !isYVisible) {
+            let visibleStar = isXVisible ? 'X' : 'Y';
+            html = t.expSingle(visibleStar) + `<br><span class="formula">λ<sub>max</sub> = b / T</span><span class="formula">L = 4πR²σT⁴</span>`;
+        } else {
+            if (Tx === Ty && Rx !== Ry) {
+                html = t.expDSE(Tx, Rx, Ry);
+            } else if (Rx === Ry && Tx !== Ty) {
+                let hotter = Tx > Ty ? 'X' : 'Y'; 
+                let cooler = Tx > Ty ? 'Y' : 'X';
+                html = t.expSameR(Rx, hotter, cooler);
+            } else if (Tx === Ty && Rx === Ry) {
+                html = t.expSameAll;
+            } else {
+                html = t.expFree + `<br><span class="formula">λ<sub>max</sub> = b / T</span><span class="formula">L = 4πR²σT⁴</span>`;
+            }
+        }
+        expText.innerHTML = html;
+    }
+
+    [sTx, sRx, sTy, sRy].forEach(el => el.addEventListener('input', () => {
+        btnQ43.classList.remove('active'); btnOverlap.classList.remove('active'); drawGraph();
+    }));
+
+    [toggleX, toggleY].forEach(el => el.addEventListener('change', drawGraph));
+
+    btnQ43.addEventListener('click', () => {
+        toggleX.checked = true; toggleY.checked = true;
+        sTx.value = 5000; sRx.value = 2.0; sTy.value = 5000; sRy.value = 1.0;
+        btnQ43.classList.add('active'); btnOverlap.classList.remove('active');
+        drawGraph();
+    });
+
+    btnOverlap.addEventListener('click', () => {
+        toggleX.checked = true; toggleY.checked = true;
+        sTx.value = 8500; sRx.value = 1.5; sTy.value = 3500; sRy.value = 1.5;
+        btnOverlap.classList.add('active'); btnQ43.classList.remove('active');
+        drawGraph();
+    });
+
+    updateLanguageUI();
+    setTimeout(resizeCanvas, 100);
+
+</script>
+</body>
+</html>
+
+
+
+
